@@ -53,9 +53,12 @@ Built for speed: files are moved concurrently using a thread pool, and cross-dis
 ```
 Source Folder
 │
-├── Detalles con Danilo 23-04-26.mp4   →   rule "danilo"   →   W:\Playout2\Programas\Detalles\
-├── Panorama Actual 23-04-26.mp4       →   rule "panorama" →   W:\Playout2\Programas\Panorama\
-├── random_file.mp4                    →   no match        →   IGNORED (stays in place)
+├── alala 2.mp4                   →   rule "alala"   →   C:\Users\jeyre\Downloads\Prueba\Videos\alala videos\
+├── alala.mp4                     →   rule "alala"   →   C:\Users\jeyre\Downloads\Prueba\Videos\alala videos\
+├── pdfVideos.mp4                 →   rule "pdf"     →   C:\Users\jeyre\Downloads\Prueba\Portable Document Format\
+├── pepepe.mp4                    →   rule "pepepe"  →   C:\Users\jeyre\Downloads\Prueba\Videos\pepepe videos\
+├── Portable Document Format/     →   no match       →   IGNORED (stays in place)
+├── Videos/                       →   no match       →   IGNORED (stays in place)
 └── ...
 ```
 
