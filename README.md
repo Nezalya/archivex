@@ -28,7 +28,7 @@ Built for speed: files are moved concurrently using a thread pool, and cross-dis
 
 ## Screenshots
 
-> *Screenshots go here*
+![ArchiveX Screenshot](assets/screenshot.png)
 
 ---
 
