@@ -7,6 +7,11 @@ import customtkinter as ctk
 import tkinter as tk
 from tkinter import filedialog
 import json, os, shutil, uuid, time, threading
+try:
+    from PIL import Image, ImageTk
+    _PIL_OK = True
+except ImportError:
+    _PIL_OK = False
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -518,8 +523,17 @@ class SettingsPanel(ctk.CTkToplevel):
 
 # ── MAIN APP ─────────────────────────────────────────────────────────────────
 class ArchiveX(ctk.CTk):
+    """
+    Override iconbitmap at the instance level during CTk.__init__ so CustomTkinter
+    can never set its own icon. After init completes, we restore and apply ours.
+    """
+
     def __init__(self):
+        # Block iconbitmap calls during CTk's __init__ by shadowing the method
+        self._block_iconbitmap = True
         super().__init__()
+        self._block_iconbitmap = False
+
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
         self.title("ARCHIVEX - by Jeyren.MPG v1.0")
@@ -535,31 +549,50 @@ class ArchiveX(ctk.CTk):
 
         global _fs
         _fs = FONT_SIZES.get(self._cfg.get("font_size","Normal"), 13)
-        # _UI stays fixed at 13 always
 
         self._build_ui()
         self._load_state()
-        self.after(200, self._set_icon)
+
+        # Set icon immediately (CTk init is done, block is off)
+        self._set_icon()
         # Open maximized
         self.after(50, lambda: self.state("zoomed"))
 
+    def iconbitmap(self, *args, **kwargs):
+        """Block CTk from setting its icon during __init__."""
+        if getattr(self, "_block_iconbitmap", False):
+            return  # silently ignore CTk's call
+        # Normal behavior for our own calls
+        super().iconbitmap(*args, **kwargs)
+
+    def wm_iconbitmap(self, *args, **kwargs):
+        """Block CTk from setting its icon during __init__."""
+        if getattr(self, "_block_iconbitmap", False):
+            return
+        super().wm_iconbitmap(*args, **kwargs)
+
     def _set_icon(self):
+        """Apply our icon. Called after CTk init is complete (block is off)."""
         try:
             base = Path(sys._MEIPASS) if getattr(sys,"frozen",False) else Path(__file__).parent
             ico = base / "archivex.ico"
-            if ico.exists():
-                self.iconbitmap(default=str(ico))
-                self.wm_iconbitmap(default=str(ico))
-                # Apply again at 500ms and 1000ms to override CustomTkinter's late icon set
-                self.after(300,  lambda: self._force_icon(str(ico)))
-                self.after(800,  lambda: self._force_icon(str(ico)))
-                self.after(1500, lambda: self._force_icon(str(ico)))
-        except Exception: pass
+            if not ico.exists(): return
 
-    def _force_icon(self, ico_path):
-        try:
-            self.iconbitmap(default=ico_path)
-            self.wm_iconbitmap(default=ico_path)
+            ico_str = str(ico)
+
+            # 1) PIL PhotoImage — most reliable for title bar on Windows 10/11
+            if _PIL_OK:
+                try:
+                    img = Image.open(ico_str).resize((32, 32), Image.LANCZOS)
+                    self._icon_photo = ImageTk.PhotoImage(img)
+                    self.wm_iconphoto(True, self._icon_photo)
+                except Exception: pass
+
+            # 2) iconbitmap — also sets title bar icon
+            try:
+                self.iconbitmap(ico_str)
+            except Exception: pass
+
         except Exception: pass
 
     # ── TITLEBAR ─────────────────────────────────────────────────────────────
@@ -578,17 +611,30 @@ class ArchiveX(ctk.CTk):
         body = ctk.CTkFrame(self, fg_color=COLORS["bg"], corner_radius=0)
         body.pack(fill="both", expand=True)
 
-        self._left = ctk.CTkFrame(body, width=270, fg_color=COLORS["surface"],
-                                  corner_radius=0, border_width=1,
-                                  border_color=COLORS["border"])
-        self._left.pack(side="left", fill="y")
-        self._left.pack_propagate(False)
+        # PanedWindow allows dragging the divider between left and right panels
+        self._paned = tk.PanedWindow(body, orient="horizontal",
+                                     bg=COLORS["border2"],
+                                     sashwidth=5,
+                                     sashrelief="flat",
+                                     sashpad=0,
+                                     handlesize=0,
+                                     showhandle=False,
+                                     borderwidth=0,
+                                     relief="flat")
+        self._paned.pack(fill="both", expand=True)
 
-        self._right = ctk.CTkFrame(body, fg_color=COLORS["bg"], corner_radius=0)
-        self._right.pack(side="left", fill="both", expand=True)
+        self._left = ctk.CTkFrame(self._paned, width=270, fg_color=COLORS["surface"],
+                                  corner_radius=0)
+        self._left.pack_propagate(False)
+        self._paned.add(self._left, minsize=200, stretch="never")
+
+        self._right = ctk.CTkFrame(self._paned, fg_color=COLORS["bg"], corner_radius=0)
+        self._paned.add(self._right, minsize=400, stretch="always")
 
         self._build_left()
         self._build_right()
+        # Set initial sash position after window draws
+        self.after(100, lambda: self._paned.sash_place(0, 270, 0))
 
     # ── LEFT PANEL ───────────────────────────────────────────────────────────
     def _build_left(self):
@@ -1070,5 +1116,26 @@ class ArchiveX(ctk.CTk):
 
 
 if __name__ == "__main__":
+    # ── DPI AWARENESS — must be set before any window is created ──────────────
+    # Without this, Windows scales the app on high-DPI screens making it blurry.
+    try:
+        import ctypes
+        # Per-monitor DPI awareness v2 (Windows 10 1703+)
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            # Fallback: system DPI awareness (Windows Vista+)
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+    # Set AppUserModelID BEFORE creating any window
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "Jeyren.ArchiveX.1.0")
+    except Exception:
+        pass
+
     app = ArchiveX()
     app.mainloop()
