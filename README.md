@@ -129,12 +129,13 @@ Settings are saved automatically to `~/.archivex_config.json`. You can configure
 
 ```
 archivex/
-├── archivex.py        — main application
-├── archivex.spec      — PyInstaller build spec
-├── archivex.ico       — application icon
-├── requirements.txt   — Python dependencies
+├── archivex.py           — main application
+├── archivex.spec         — PyInstaller build spec
+├── archivex.ico          — application icon
+├── requirements.txt      — Python dependencies
 ├── assets/
-│   └── icon.png       — icon for README
+│   ├── icon.png          — icon for README
+│   └── screenshot.png    — screenshot for README
 └── README.md
 ```
 
